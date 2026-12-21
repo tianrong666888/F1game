@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>APEX GP · F1 2026 驾驶赛</title>
+<style>
+:root{
+  --bg:#05070a; --panel:#0b0f15; --panel2:#11161e; --panel3:#18202b;
+  --line:#1e2733; --line2:#2b3949;
+  --text:#e8eef6; --muted:#8a94a6; --dim:#59637a;
+  --red:#e10600; --red2:#ff3b30; --cyan:#46d5ff; --amber:#ffb020;
+  --green:#3fd68a; --purple:#b07cff; --yellow:#ffd23f;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);overflow:hidden}
+body{
+  font-family:"Consolas","Menlo","DejaVu Sans Mono","Microsoft YaHei",monospace;
+  font-size:13px; -webkit-font-smoothing:none; text-rendering:optimizeSpeed;
+}
+button{font-family:inherit;color:inherit;cursor:pointer;border:0;background:none}
+canvas{display:block}
+.hidden{display:none!important}
+.mono{font-variant-numeric:tabular-nums}
+
+/* ---------- 画布（像素风：低分辨率缓冲，最近邻放大） ---------- */
+#gl{position:fixed;inset:0;width:100vw;height:100vh;image-rendering:pixelated}
+/* CRT 扫描线 */
+#scanlines{position:fixed;inset:0;pointer-events:none;z-index:60;opacity:.14;
+  background:repeating-linear-gradient(180deg,rgba(0,0,0,.6) 0 1px,rgba(0,0,0,0) 1px 3px)}
+
+/* ---------- 启动屏 ---------- */
+#boot{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;z-index:99;transition:opacity .5s}
+#boot .b1{font-size:40px;font-weight:700;letter-spacing:8px}
+#boot .b1 i{display:inline-block;width:10px;height:30px;background:var(--red);margin-right:16px;vertical-align:-4px}
+#boot .b2{color:var(--dim);letter-spacing:4px;font-size:11px;margin-top:12px;text-align:center}
+#boot .bar{width:240px;height:8px;background:var(--line);margin:24px auto 0;overflow:hidden}
+#boot .bar i{display:block;width:25%;height:100%;background:var(--red);animation:ld 1.1s infinite steps(4)}
+
+/* ---------- 通用面板 ---------- */
+.panel{background:rgba(9,13,18,.94);border:2px solid var(--line)}
+.ttl{font-size:10px;letter-spacing:3px;color:var(--dim);margin-bottom:9px}
+
+/* ---------- 车库 ---------- */
+#garage{position:fixed;inset:0;display:grid;grid-template-rows:52px 1fr 68px;pointer-events:none}
+#garage > *{pointer-events:auto}
+.ghead{display:flex;align-items:center;gap:18px;padding:0 20px;background:rgba(5,7,10,.96);border-bottom:2px solid var(--line)}
+.ghead .logo{display:flex;align-items:center;gap:11px}
+.ghead .logo i{width:8px;height:26px;background:var(--red)}
+.ghead .logo b{font-size:19px;letter-spacing:5px}
+.ghead .logo span{display:block;font-size:9px;color:var(--dim);letter-spacing:3px;margin-top:-2px}
+.ghead .sp{flex:1}
+.ghead .hint{font-size:11px;color:var(--dim);letter-spacing:.4px}
+.ghead kbd{background:var(--panel2);border:1px solid var(--line2);padding:1px 6px;color:var(--muted);font-size:11px}
+
+.gbody{display:grid;grid-template-columns:280px 1fr 336px;gap:14px;padding:14px 18px;overflow:hidden}
+.gcol{display:flex;flex-direction:column;gap:12px;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#2a3341 transparent}
+.gcol::-webkit-scrollbar{width:7px}
+.gcol::-webkit-scrollbar-thumb{background:#2a3341}
+.gpanel{padding:12px 13px}
+.gscroll{overflow-y:auto;min-height:0;scrollbar-width:thin;scrollbar-color:#2a3341 transparent}
+.gscroll::-webkit-scrollbar{width:8px}
+.gscroll::-webkit-scrollbar-thumb{background:#2a3341}
+
+/* 车队列表 */
+.team-row{display:flex;align-items:center;gap:10px;width:100%;padding:7px 9px;border:2px solid transparent;text-align:left;transition:.1s}
+.team-row i{width:7px;height:22px;flex:none}
+.team-row .tn{flex:1;font-size:13px;letter-spacing:.3px}
+.team-row .tn em{display:block;font-style:normal;font-size:9.5px;color:var(--dim)}
+.team-row .te{font-size:10.5px;color:var(--dim)}
+.team-row:hover{background:var(--panel2);border-color:var(--line)}
+.team-row.on{background:var(--panel2);border-color:var(--red);box-shadow:inset 4px 0 0 var(--red)}
+
+/* 车手卡 */
+.driver-card{display:flex;align-items:center;gap:11px;width:100%;padding:8px 10px;margin-bottom:7px;border:2px solid var(--line);text-align:left;transition:.1s;background:var(--panel2)}
+.driver-card:hover{border-color:var(--line2);background:var(--panel3)}
+.driver-card.on{border-color:var(--red);background:var(--panel3)}
+.dnum{width:36px;height:36px;display:grid;place-items:center;font-size:18px;font-weight:700;flex:none}
+.dinfo b{display:block;font-size:13.5px;letter-spacing:.3px}
+.dinfo em{font-style:normal;font-size:10.5px;color:var(--dim)}
+
+/* 右侧 */
+.gmid{display:flex;flex-direction:column;justify-content:flex-end;pointer-events:none}
+.gmid .showcard{align-self:center;pointer-events:auto;background:rgba(9,13,18,.9);padding:10px 26px 8px;border:2px solid var(--line);border-bottom:0;min-width:320px;text-align:center;position:relative;overflow:hidden}
+.gmid .showcard .sname{font-size:11px;color:var(--muted);letter-spacing:1.6px;line-height:1.9;position:relative;z-index:1}
+.gmid .showcard .sname b{font-size:16px;letter-spacing:.6px}
+.gmid .showcard .num{position:absolute;right:16px;top:50%;transform:translateY(-50%);font-size:96px;font-weight:700;line-height:.9;opacity:.13;pointer-events:none;z-index:0}
+
+.track-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px;max-height:38vh;overflow-y:auto;padding-right:3px}
+.track-card{border:2px solid var(--line);padding:6px;background:var(--panel2);text-align:left;transition:.1s;display:block}
+.track-card canvas{width:100%;height:auto;background:#070a0e;margin-bottom:4px;image-rendering:pixelated}
+.track-card b{display:block;font-size:12px;font-weight:500}
+.track-card em{font-style:normal;font-size:9.5px;color:var(--dim)}
+.track-card:hover{border-color:var(--line2);background:var(--panel3)}
+.track-card.on{border-color:var(--red);background:var(--panel3)}
+
+.optrow{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.optrow .lbl{font-size:11px;color:var(--muted);width:40px;flex:none}
+.seg{display:flex;flex:1;border:2px solid var(--line);overflow:hidden}
+.seg button{flex:1;padding:6px 3px;font-size:11px;color:var(--muted);background:var(--panel2);border-right:2px solid var(--line);transition:.1s;letter-spacing:.2px}
+.seg button:last-child{border-right:0}
+.seg button:hover{background:var(--panel3);color:var(--text)}
+.seg button.on{background:var(--red);color:#fff;font-weight:700}
+.gfoot{display:flex;align-items:center;gap:16px;padding:0 20px;background:rgba(5,7,10,.97);border-top:2px solid var(--line)}
+.gfoot .info{font-size:11.5px;color:var(--muted)}
+.gfoot .info b{color:var(--text)}
+.gfoot .sp{flex:1}
+.btn-start{padding:12px 42px;background:var(--red);color:#fff;font-size:14px;font-weight:700;letter-spacing:4px;border:2px solid var(--red);transition:.1s}
+.btn-start:hover{background:#ff2416;border-color:#ff2416}
+.btn-ghost{padding:11px 24px;border:2px solid var(--line2);color:var(--muted);font-size:12.5px;letter-spacing:1px}
+.btn-ghost:hover{border-color:var(--muted);color:var(--text)}
+
+/* ---------- HUD ---------- */
+#hud{position:fixed;inset:0;pointer-events:none;font-variant-numeric:tabular-nums}
+#hud > *{pointer-events:none}
+
+/* 时序塔 */
+.tower{position:absolute;left:14px;top:14px;width:206px;padding:8px 9px 6px}
+.tower .th{display:flex;justify-content:space-between;font-size:9px;letter-spacing:2px;color:var(--dim);padding-bottom:5px;border-bottom:2px solid var(--line);margin-bottom:4px}
+.tower table{width:100%;border-collapse:collapse;font-size:12px}
+.tower td{padding:2px 0}
+.tower td.pos{width:22px;color:var(--muted)}
+.tower td.dr{color:var(--text)}
+.tower td.dr i{display:inline-block;width:4px;height:11px;margin-right:6px;vertical-align:-1px}
+.tower td.gp{text-align:right;color:var(--dim);font-size:11px}
+.tower tr.me{background:rgba(225,6,0,.18);box-shadow:inset 3px 0 0 var(--red)}
+.tower tr.me td.pos,.tower tr.me td.gp{color:#fff}
+
+/* 顶部中央 */
+.htop{position:absolute;left:50%;top:12px;transform:translateX(-50%);display:flex;align-items:stretch;gap:2px;background:var(--line);border:2px solid var(--line)}
+.htop .cell{background:rgba(8,11,16,.94);padding:6px 15px;text-align:center;min-width:84px}
+.htop .cell .k{font-size:9px;letter-spacing:2px;color:var(--dim)}
+.htop .cell .v{font-size:18px;font-weight:700;letter-spacing:.5px;margin-top:1px}
+.htop .cell.session .v{font-size:14px}
+.htop .cell.snd{font-size:11px;color:var(--muted);cursor:pointer;letter-spacing:.5px}
+#hud .htop .cell.snd{pointer-events:auto}
+.htop .cell.snd:hover{background:var(--panel3);color:var(--text)}
+.htop .cell.snd.on{color:var(--cyan)}
+.htop .flag{padding:6px 14px;font-size:13px;font-weight:700;letter-spacing:1px;background:rgba(8,11,16,.94);display:none;align-items:center}
+.htop .flag.yellow{display:flex;background:var(--yellow);color:#1a1200}
+.htop .flag.sc{display:flex;background:var(--red);color:#fff}
+.htop .flag.vsc{display:flex;background:var(--amber);color:#1a1200}
+
+/* 右上 */
+.htright{position:absolute;right:14px;top:14px;display:flex;flex-direction:column;gap:5px;align-items:flex-end}
+.htright .box{background:rgba(8,11,16,.92);border:2px solid var(--line);padding:5px 10px;font-size:11px;color:var(--muted);min-width:168px;text-align:right}
+.htright .box b{color:var(--text);font-size:12.5px}
+.pill{display:inline-block;padding:0 6px;border:1px solid var(--line2);font-size:10px;color:var(--dim)}
+.pill.on{border-color:var(--cyan);color:var(--cyan)}
+
+/* 小地图 */
+.mmap{position:absolute;left:14px;bottom:14px;width:180px;padding:7px}
+.mmap canvas{width:100%;height:auto;background:#070a0e;image-rendering:pixelated}
+.mmap .mtitle{font-size:10.5px;color:var(--muted);margin-top:5px;letter-spacing:.4px}
+.mmap .mtitle em{font-style:normal;font-size:9.5px;color:var(--dim);display:block;margin-top:1px}
+
+/* 遥测 */
+.tele{position:absolute;right:14px;bottom:14px;width:282px;padding:10px 12px 11px}
+.tele .tgrid{display:flex;align-items:flex-end;gap:10px}
+.tele .spd{flex:1;display:flex;align-items:baseline;gap:6px}
+.tele .spd b{font-size:50px;font-weight:700;line-height:.86;letter-spacing:-2px}
+.tele .spd span{font-size:11px;color:var(--dim);letter-spacing:1.6px}
+.tele .gear{width:60px;height:60px;display:grid;place-items:center;background:var(--panel3);border:2px solid var(--line2);font-size:32px;font-weight:700;color:var(--cyan)}
+.rpmbar{height:7px;background:var(--panel3);margin-top:8px;overflow:hidden}
+.rpmbar i{display:block;height:100%;background:var(--cyan);transition:width .06s linear}
+.pedals{display:flex;gap:5px;margin-top:8px}
+.pedal{flex:1;height:42px;background:var(--panel3);position:relative;overflow:hidden}
+.pedal i{position:absolute;left:0;bottom:0;width:100%;background:var(--green)}
+.pedal.b i{background:var(--red)}
+.pedal span{position:absolute;left:4px;top:2px;font-size:9px;color:var(--muted);letter-spacing:1px;z-index:2}
+.ersrow{margin-top:9px}
+.ersbar{height:10px;background:var(--panel3);position:relative;overflow:hidden}
+.ersbar .fill{position:absolute;left:0;top:0;height:100%;background:var(--green);transition:width .1s linear}
+.ersbar .win{position:absolute;top:0;height:100%;border-left:1px solid rgba(255,255,255,.5);border-right:1px solid rgba(255,255,255,.5);background:rgba(255,255,255,.09)}
+.ersmeta{display:flex;justify-content:space-between;font-size:10px;color:var(--dim);margin-top:3px}
+.tag{display:inline-block;padding:0 5px;font-size:10px;letter-spacing:.6px}
+.tag.ov{background:var(--purple);color:#fff}
+.tag.st{background:var(--cyan);color:#04202c}
+.tyrerow{display:flex;align-items:center;gap:9px;margin-top:10px;padding-top:9px;border-top:2px solid var(--line)}
+.tyrerow .chip{width:30px;height:30px;display:grid;place-items:center;font-weight:700;color:#fff}
+.tyrerow .grow{flex:1}
+.tyrerow .lbl{display:flex;justify-content:space-between;align-items:center;font-size:10px;color:var(--dim);margin-bottom:4px}
+.tyrerow .lbl b{color:var(--text);font-size:11px}
+.tyrerow .lbl2{display:flex;justify-content:space-between;font-size:10px;color:var(--dim);margin-top:4px}
+.tyrerow .lbl2 b{color:var(--muted);font-size:10.5px}
+.tyrerow .tstate{font-size:10px;letter-spacing:.4px;padding:1px 6px;background:rgba(67,209,127,.16);color:#43d17f}
+.tyrerow .tstate.warn{background:rgba(255,176,32,.18);color:#ffb020}
+.tyrerow .tstate.bad{background:rgba(255,77,79,.2);color:#ff6b6d}
+.wearbar{height:6px;background:var(--panel3)}
+.wearbar i{display:block;height:100%;transition:width .2s linear}
+
+/* 进站：轮胎选择面板 */
+.pitpanel{position:absolute;left:50%;bottom:116px;transform:translateX(-50%);width:414px;padding:11px 13px 12px;z-index:6}
+#hud > .pitpanel{pointer-events:auto}
+.pitpanel .phead{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;letter-spacing:.6px;margin-bottom:9px;padding-bottom:7px;border-bottom:2px solid var(--line)}
+.pitpanel .phead span{font-size:11px;color:var(--dim)}
+.pitpanel .pchips{display:flex;gap:6px}
+.pitpanel .pchip{flex:1;background:var(--panel3);border:2px solid var(--line2);padding:7px 4px;text-align:center;cursor:pointer;transition:.1s}
+.pitpanel .pchip:hover{border-color:var(--cyan)}
+.pitpanel .pchip.on{border-color:var(--cyan);background:rgba(70,213,255,.16)}
+.pitpanel .pchip .cd{width:22px;height:22px;margin:0 auto 4px}
+.pitpanel .pchip .cn{font-size:11.5px;font-weight:600}
+.pitpanel .pchip .cc{font-size:9.5px;color:var(--dim);margin-top:2px}
+.pitpanel .pchip .cl{font-size:10px;color:var(--muted);margin-top:2px}
+.pitpanel .pchip.off{opacity:.42}
+.pitpanel .pfoot{display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:11px;color:var(--dim)}
+.pitpanel .pfoot button{background:var(--red);border:2px solid var(--red);color:#fff;font-family:inherit;font-size:12px;letter-spacing:.6px;padding:5px 16px;cursor:pointer}
+.pitpanel .pfoot button:hover{background:#ff2416}
+
+/* 消息 & 提示 */
+.msgs{position:absolute;left:50%;bottom:104px;transform:translateX(-50%);display:flex;flex-direction:column;gap:4px;align-items:center}
+.msg{background:rgba(6,9,13,.94);border-left:4px solid var(--line2);padding:5px 13px;font-size:12px;letter-spacing:.4px;animation:msin .25s steps(4)}
+@keyframes msin{from{opacity:0}to{opacity:1}}
+.msg.warn{border-color:var(--amber);color:#ffd98a}
+.msg.danger{border-color:var(--red2);color:#ff9d96}
+.msg.green{border-color:var(--green);color:#9df0c4}
+.msg.purple{border-color:var(--purple);color:#d6bcff}
+.msg.info{border-color:var(--cyan);color:#b9e9ff}
+.keys{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:13px;font-size:11px;color:var(--dim);background:rgba(6,9,13,.86);padding:6px 14px;border:2px solid var(--line)}
+.keys kbd{background:var(--panel2);border:1px solid var(--line2);padding:0 5px;color:var(--muted);font-family:inherit;margin-right:3px}
+
+/* 起跑灯 */
+.lights{position:absolute;left:50%;top:22%;transform:translateX(-50%);display:flex;gap:10px;padding:11px 16px;background:rgba(5,7,10,.9);border:2px solid var(--line)}
+.lights i{width:26px;height:26px;background:#2a1113;border:2px solid #40222a}
+.lights i.on{background:var(--red);border-color:#ff5a52}
+
+/* ---------- 结果 ---------- */
+#results{position:fixed;inset:0;background:rgba(4,6,9,.95);display:flex;align-items:center;justify-content:center;padding:22px;overflow:auto}
+.rbox{width:min(1040px,96vw);border:2px solid var(--line);background:var(--panel)}
+.rhead{display:flex;align-items:center;gap:16px;padding:14px 20px;border-bottom:2px solid var(--line)}
+.rhead h1{font-size:21px;margin:0;letter-spacing:3px}
+.rhead .sub{color:var(--muted);font-size:12px}
+.rhead .sp{flex:1}
+.rbody{display:grid;grid-template-columns:1fr 296px;gap:0}
+.rtable{width:100%;border-collapse:collapse;font-size:12.5px}
+.rtable th{font-size:9.5px;letter-spacing:1.8px;color:var(--dim);text-align:left;padding:8px 10px;border-bottom:2px solid var(--line);font-weight:400}
+.rtable td{padding:5px 10px;border-bottom:1px solid rgba(30,39,51,.9)}
+.rtable tr.me{background:rgba(225,6,0,.16)}
+.rtable td.pos{width:34px;font-weight:700;color:var(--muted)}
+.rtable tr.me td.pos{color:#fff}
+.rtable td.num{width:30px;text-align:center;font-weight:700;color:#10131a;font-size:12px}
+.rtable td.dr i{display:inline-block;width:4px;height:12px;margin-right:7px;vertical-align:-1px}
+.rtable td.tm{color:var(--text);font-variant-numeric:tabular-nums}
+.rtable td.gp{color:var(--dim);text-align:right}
+.rtable td.pt{text-align:right;font-weight:700;color:var(--green);width:62px}
+.rside{border-left:2px solid var(--line);padding:13px 15px;overflow:auto;max-height:70vh}
+.rside h2{font-size:10px;letter-spacing:2px;color:var(--dim);margin:0 0 8px}
+.rside table{width:100%;border-collapse:collapse;font-size:12px}
+.rside td{padding:3px 4px;border-bottom:1px solid rgba(30,39,51,.8)}
+.rside tr.me{background:rgba(225,6,0,.16)}
+.rside td.pt{text-align:right;font-weight:700;color:var(--green)}
+.rfoot{display:flex;gap:12px;justify-content:flex-end;padding:13px 20px;border-top:2px solid var(--line)}
+
+/* ---------- 暂停 ---------- */
+#pause{position:fixed;inset:0;background:rgba(4,6,9,.9);display:grid;place-items:center;z-index:50}
+.pbox{border:2px solid var(--line);background:var(--panel);padding:24px 32px;min-width:330px;text-align:center}
+.pbox h2{font-size:19px;letter-spacing:4px;margin:0 0 16px}
+.pbox .row{display:flex;gap:10px;justify-content:center;margin-top:10px}
+.rulelist{text-align:left;font-size:12px;color:var(--muted);line-height:1.8;margin-top:14px;border-top:2px solid var(--line);padding-top:12px}
+.rulelist b{color:var(--text);font-weight:600}
+.rulelist .k{color:var(--cyan)}
+
+@media (max-width:1180px){
+  .gbody{grid-template-columns:230px 1fr 276px}
+  .tele{width:246px}
+}
+</style>
+</head>
+<body>
+<canvas id="gl" tabindex="0"></canvas>
+<div id="scanlines"></div>
+
+<!-- 启动屏 -->
+<div id="boot"><div style="text-align:center">
+  <div class="b1"><i></i>APEX GP</div>
+  <div class="b2">F1 2026 · 加载真实赛道数据</div>
+  <div class="bar"><i></i></div>
+</div></div>
+
+<!-- 车库 -->
+<div id="garage">
+  <div class="ghead">
+    <div class="logo"><i></i><div><b>APEX GP</b><span>F1 2026 驾驶赛</span></div></div>
+    <div class="sp"></div>
+    <div class="hint">2026 赛季 11 支车队 · 22 名车手 · 10 条真实赛道 · 全部规则按 FIA 2026 技术与运动规则实现</div>
+  </div>
+
+  <div class="gbody">
+    <!-- 左：车队与车手 -->
+    <div class="gcol">
+      <div class="panel gpanel" style="display:flex;flex-direction:column;min-height:0;flex:1">
+        <div class="ttl">车队 · 2026 赛季</div>
+        <div class="gscroll" id="teamList" style="flex:1"></div>
+      </div>
+      <div class="panel gpanel">
+        <div class="ttl">车手</div>
+        <div id="driverCards"></div>
+      </div>
+    </div>
+
+    <!-- 中：像素车展示 -->
+    <div class="gmid">
+      <div class="showcard">
+        <div class="num" id="showNum">1</div>
+        <div class="sname" id="showroomMeta"></div>
+      </div>
+    </div>
+
+    <!-- 右：赛道与设置 -->
+    <div class="gcol">
+      <div class="panel gpanel fcpanel">
+        <div class="ttl">赛前天气预报</div>
+        <div class="seg readonly" id="weatherBtns">
+          <span id="weatherForecast" class="forecast">赛前预报中…</span>
+        </div>
+      </div>
+      <div class="panel gpanel">
+        <div class="ttl">赛道 · 真实布局</div>
+        <div class="track-grid" id="trackGrid"></div>
+      </div>
+      <div class="panel gpanel">
+        <div class="ttl">赛制</div>
+        <div class="optrow"><span class="lbl">项目</span>
+          <div class="seg" id="modeBtns">
+            <button data-v="practice">练习</button>
+            <button data-v="qualifying">排位</button>
+            <button data-v="sprint">冲刺赛</button>
+            <button data-v="race" class="on">正赛</button>
+          </div>
+        </div>
+        <div class="optrow"><span class="lbl">距离</span>
+          <div class="seg" id="lapBtns">
+            <button data-v="sprint">冲刺 10 圈</button>
+            <button data-v="short" class="on">短距 28%</button>
+            <button data-v="mid">中距 55%</button>
+            <button data-v="full">全程</button>
+          </div>
+        </div>
+        <div class="optrow"><span class="lbl">对手</span>
+          <div class="seg" id="diffBtns">
+            <button data-v="rookie">新手</button>
+            <button data-v="pro" class="on">职业</button>
+            <button data-v="ace">精英</button>
+          </div>
+        </div>
+        <div style="margin-top:10px;padding-top:9px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted)">
+          赛程：<b id="lapInfo" style="color:var(--text)"></b>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="gfoot">
+    <div class="info">驾驶 <b>鼠标左右 / ←→</b> 转向 · <b>空格 / ↑</b> 加速 · <b>鼠标左键 / ↓</b> 刹车 · <b>Shift</b> 直道模式 · <b>E</b> 超车模式 · <b>P</b> 进站（可选轮胎）· <b>R</b> 回到赛道 · <b>H</b> 操作说明 · <b>Esc</b> 暂停</div>
+    <div class="sp"></div>
+    <button class="btn-ghost" id="rulesBtn">规则说明</button>
+    <button class="btn-start" id="startBtn">开始比赛</button>
+  </div>
+</div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div class="panel tower" id="tower">
+    <div class="th"><span>实时排名</span><span>LIVE</span></div>
+    <table><tbody id="towerBody"></tbody></table>
+  </div>
+
+  <!-- 操控提示条 -->
+  <div class="ctrlbar" id="ctrlBar">
+    <span class="ck">操控</span>
+    <span class="ci"><b>鼠标左右</b> 转向</span>
+    <span class="ci"><b>空格</b> 油门</span>
+    <span class="ci"><b>鼠标左键</b> 刹车</span>
+    <span class="ci"><b>↑↓←→</b> 键盘驾驶</span>
+    <span class="ci"><b>Shift</b> 直道模式</span>
+    <span class="ci"><b>E</b> 超车模式</span>
+    <span class="ci"><b>P</b> 进站</span>
+    <span class="ci"><b>R</b> 回赛道</span>
+    <span class="ci"><b>Tab</b> 时序表</span>
+    <span class="ci"><b>H</b> 帮助</span>
+    <span class="cmode" id="ctrlMode">鼠标</span>
+  </div>
+
+  <div class="htop">
+    <div class="cell"><div class="k">POSITION</div><div class="v" id="hudPos">P1</div></div>
+    <div class="cell session"><div class="k">LAP</div><div class="v" id="hudLap">第 1 圈</div></div>
+    <div class="cell"><div class="k">TIME</div><div class="v" id="hudClock">0:00</div></div>
+    <div class="cell session"><div class="k">SESSION</div><div class="v" id="hudSession">正赛</div></div>
+    <button class="cell snd" id="hudSound" title="切换引擎声（默认关闭）">引擎声 关</button>
+    <button class="cell snd on" id="hudMusic" title="切换 F1 主题曲背景音乐">音乐 开</button>
+    <button class="cell snd" id="hudAssistBtn" title="切换 TC/ESC 稳定性辅助">辅助 开</button>
+    <button class="cell snd" id="helpBtn" title="操作说明（H）">帮助</button>
+    <div class="flag" id="hudFlag"></div>
+  </div>
+
+  <div class="htright">
+    <div class="box">轮胎 <b id="hudTyreState">状态良好</b></div>
+    <div class="box">车况 <b id="hudCondition">100%</b> · <span id="hudParts">全部正常</span></div>
+    <div class="box">燃油 <b id="hudFuel">-- kg</b> · <span class="pill" id="hudAssist">TC/ESC</span></div>
+    <div class="box">进站口 <b id="hudPitDist">-- m</b> · <span class="pill" id="hudStraight">直道模式</span></div>
+    <div class="box">上一圈 <b id="hudLastLap">--:--.---</b></div>
+    <div class="box">个人最快 <b id="hudBestLap">--:--.---</b></div>
+  </div>
+
+  <div class="panel mmap">
+    <canvas id="minimap" width="320" height="320"></canvas>
+    <div class="mtitle" id="mmTitle">赛道</div>
+  </div>
+
+  <div class="panel tele">
+    <div class="tgrid">
+      <div class="spd"><b id="tSpeed">0</b><span>KM/H</span></div>
+      <div class="gear" id="tGear">1</div>
+    </div>
+    <div class="rpmbar"><i id="tRpm" style="width:0%"></i></div>
+    <div class="pedals">
+      <div class="pedal"><span>THR</span><i id="tThr" style="height:0%"></i></div>
+      <div class="pedal b"><span>BRK</span><i id="tBrk" style="height:0%"></i></div>
+    </div>
+    <div class="ersrow">
+      <div class="ersbar">
+        <div class="fill" id="tErs" style="width:50%"></div>
+        <div class="win" id="tErsWindow"></div>
+      </div>
+      <div class="ersmeta"><span>MGU-K 电量 <b id="tErsNum">4.00 MJ</b></span><span class="tag" id="tErsMode"></span></div>
+    </div>
+    <div class="tyrerow">
+      <div class="chip" id="tTyre">软</div>
+      <div class="grow">
+        <div class="lbl"><span><b id="tTyreName">C5 软胎</b></span><span class="tstate" id="tTyreState">状态良好</span></div>
+        <div class="wearbar"><i id="tTyreWear" style="width:0%"></i></div>
+        <div class="lbl2">
+          <span>已用 <b id="tTyreAge">0</b> 圈</span>
+          <span>剩余 <b id="tTyreLife">3.2</b> 圈</span>
+          <span>胎温 <b id="tTyreTemp">55°</b></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 进站：轮胎选择 -->
+  <div class="panel pitpanel hidden" id="pitPanel">
+    <div class="phead">进站 · 选择轮胎<span id="pitCountdown">10s</span></div>
+    <div class="pchips" id="pitChips"></div>
+    <div class="prepairs" id="pitRepairs"></div>
+    <div class="pfoot">
+      <span id="pitInfo">距离进站口 -- m</span>
+      <button id="pitConfirm">确认进站</button>
+    </div>
+    <div class="pitrule" id="pitFoot"></div>
+  </div>
+
+  <div class="msgs" id="hudMsgs"></div>
+  <div class="lights hidden" id="lights"></div>
+</div>
+
+<!-- 结果 -->
+<div id="results" class="hidden">
+  <div class="rbox">
+    <div class="rhead">
+      <h1 id="resultsTitle">正赛成绩</h1>
+      <div class="sub" id="resultsSub"></div>
+      <div class="sp"></div>
+    </div>
+    <div class="rbody">
+      <table class="rtable">
+        <thead><tr><th>名次</th><th>车号</th><th>车手</th><th>成绩</th><th style="text-align:right">差距</th><th style="text-align:right">积分</th></tr></thead>
+        <tbody id="resultBody"></tbody>
+      </table>
+      <div class="rside" id="champPanel">
+        <h2>车手积分榜</h2>
+        <table><tbody id="champBody"></tbody></table>
+        <h2 style="margin-top:16px">车队积分榜</h2>
+        <table><tbody id="champTeamBody"></tbody></table>
+      </div>
+    </div>
+    <div class="rfoot">
+      <button class="btn-ghost" id="garageBtn">返回车库</button>
+      <button class="btn-start" id="againBtn" style="padding:12px 34px;font-size:14px">再来一场</button>
+    </div>
+  </div>
+</div>
+
+<!-- 暂停 -->
+<div id="pause" class="hidden">
+  <div class="pbox">
+    <h2>已暂停</h2>
+    <div class="row">
+      <button class="btn-start" id="resumeBtn" style="padding:11px 30px;font-size:14px">继续比赛</button>
+      <button class="btn-ghost" id="quitBtn">返回车库</button>
+    </div>
+    <div class="rulelist" id="rulePanel">
+      <b>2026 F1 规则要点</b><br>
+      · <span class="k">轮胎</span> C1–C5 三种配方，干地正赛必须使用至少两种不同配方（至少一次进站）<br>
+      · <span class="k">主动空力</span> 取代 DRS：直道模式降低风阻；超车模式需落后前车 1 秒内<br>
+      · <span class="k">MGU-K</span> 350 kW，290 km/h 后功率线性衰减，制动回收上限 8.5 MJ/圈<br>
+      · <span class="k">积分</span> 正赛 25-18-15-12-10-8-6-4-2-1，冲刺赛 8-7-6-5-4-3-2-1（2025 起取消最快圈加分）<br>
+      · <span class="k">排位</span> Q1 淘汰 6 人、Q2 再淘汰 6 人，Q3 前三名进入超级排位争夺杆位
+    </div>
+  </div>
+</div>
+
+<!-- 规则说明（车库） -->
+<div id="rules" class="hidden">
+  <div class="pbox">
+    <h2>2026 F1 规则要点</h2>
+    <div class="rulelist" id="rulePanel2" style="border-top:none;margin-top:0;padding-top:0">
+      · <span class="k">轮胎</span> C1–C5 三种配方，干地正赛必须使用至少两种不同配方（至少一次进站），否则罚时 5 秒<br>
+      · <span class="k">轮胎磨损</span> 以公里计寿命，随赛道退化系数与打滑、胎温加速消耗；余量不足会告警<br>
+      · <span class="k">燃油</span> 起跑油量按赛程配给，上限 110 kg（FIA 规则）；每圈约耗 2.6 kg，进站加油流量上限 8 kg/s，停站时间随加油量增加；油量不足会告警，断油即退赛<br>
+      · <span class="k">天气</span> 由赛事总监按各站气候概率随机决定（干 / 小雨 / 大雨），赛前只能看到预报；湿地必须换半湿地胎或湿地胎<br>
+      · <span class="k">事故</span> 高速碰撞损伤、爆胎、动力单元故障、空气动力学部件损坏都可能发生，损伤过重直接退赛<br>
+      · <span class="k">旗语</span> 黄旗限速、虚拟安全车 VSC 限速 360 km/h、安全车与红旗均由赛事总监随机触发；红旗期间维修区关闭<br>
+      · <span class="k">发车</span> 抢跑罚时 10 秒；进站窗口在每圈通过维修区白线前后开放<br>
+      · <span class="k">主动空力</span> 取代 DRS：直道模式降低风阻；超车模式需落后前车 1 秒内<br>
+      · <span class="k">MGU-K</span> 350 kW，290 km/h 后功率线性衰减，制动回收上限 8.5 MJ/圈<br>
+      · <span class="k">积分</span> 正赛 25-18-15-12-10-8-6-4-2-1，冲刺赛 8-7-6-5-4-3-2-1（2025 起取消最快圈加分）<br>
+      · <span class="k">排位</span> Q1 淘汰 6 人、Q2 再淘汰 6 人，Q3 前三名进入超级排位争夺杆位<br>
+    </div>
+    <div class="row">
+      <button class="btn-start" id="rulesCloseBtn" style="padding:11px 30px;font-size:14px">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 操作说明 -->
+<div id="help" class="hidden">
+  <div class="pbox">
+    <h2>操作说明</h2>
+    <div class="rulelist" style="border-top:none;margin-top:0;padding-top:0">
+      <b>鼠标驾驶（默认）</b><br>
+      · <span class="k">左右移动鼠标</span> 控制转向：鼠标离屏幕中心越远，方向打得越满；鼠标回到屏幕中间即直行<br>
+      · <span class="k">按住空格</span> 加速　<span class="k">按住鼠标左键</span> 刹车<br>
+      · <span class="k">Shift</span> 直道模式（主动空力，降低风阻）　<span class="k">E</span> 超车模式<br>
+      · <span class="k">P</span> 打开进站面板　<span class="k">R</span> 回到赛道　<span class="k">H</span> 本帮助　<span class="k">Esc</span> 暂停<br>
+      <br>
+      <b>键盘驾驶（方向键 / WASD）</b><br>
+      · <span class="k">↑</span> 加速　<span class="k">↓</span> 刹车　<span class="k">← / →</span> 左右转弯（W / S / A / D 等效）<br>
+      · 按下任意方向键或 WASD 即自动切换到键盘方案，HUD 右下角显示当前方案<br>
+      · 想切回鼠标驾驶：移动鼠标并点一下左键即可<br>
+      <br>
+      <b>驾驶提示</b><br>
+      · 车辆配有 <span class="k">TC（牵引力控制）</span> 与 <span class="k">ESC（电子稳定）</span>，全力加速不会轻易甩尾<br>
+      · <span class="k">自动刹车</span>：冲进发卡弯前会自动收油减速，不会因为来不及刹车而冲出赛道（HUD 右上角「辅助」可整体关闭）<br>
+      · 打方向不打滑：高速时转向自动减弱、低速时更灵敏；不打方向时会自动把车拉回赛道中心<br>
+      · 压上草地会明显减速，但能靠反打方向救回来 —— 别继续猛打方向<br>
+      · 弯中收油：入弯前松开油门，出弯再给油，圈速能快好几秒<br>
+      · 碰撞会按撞击位置损坏<span class="k">前翼 / 尾翼 / 底板 / 悬挂 / 动力单元</span>，损坏会真实降低性能，需进站更换<br>
+      · HUD 右上角「音乐」按钮可随时开关 F1 主题曲背景音乐（默认开启）<br>
+      · 轮胎按公里磨损，打滑与过热会加速消耗；剩余不足 2.6 圈会黄色告警<br>
+      · HUD 右下角有燃油余量；若油量不足以跑完全场会红色告警，按 <span class="k">P</span> 进站加油<br>
+      · 干地正赛必须用两种不同配方，换胎需至少进站一次，否则罚时 5 秒
+    </div>
+    <div class="row">
+      <button class="btn-start" id="helpCloseBtn" style="padding:11px 30px;font-size:14px">继续比赛</button>
+    </div>
+  </div>
+</div>
+
+<audio id="bgm" loop preload="auto" src="__BGM_SRC__"></audio>
+<script>/*__DATA__*/</script>
+<script>/*__TRACKS__*/</script>
+<script>/*__ENGINE__*/</script>
+<script>/*__SESSION__*/</script>
+<script>/*__SCENE__*/</script>
+<script>/*__UI__*/</script>
+</body>
+</html>

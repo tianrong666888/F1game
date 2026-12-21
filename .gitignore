@@ -1,0 +1,28 @@
+# 预览图 / 截图（中间产物，非源码）
+preview/
+shots/
+_archive/
+_patch_archive/
+*.png
+*.pdf
+*.svg
+
+# 临时输出与报告
+_final_rules.txt
+_rules_r2.txt
+sim_report.json
+sim_rules_out.txt
+sim_rules_stdout.txt
+sim_austin.txt
+keyboard_test_out.txt
+
+# 一次性补丁脚本
+_patch_demand.py
+
+# Python 缓存
+__pycache__/
+*.pyc
+
+# 含 token 的推送脚本（严禁入库）
+push_github.py
+push_report.txt
