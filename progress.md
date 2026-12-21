@@ -1,6 +1,12 @@
 # F1 2026 驾驶赛 — 开发进度
 
-Original prompt: 制作 F1 驾驶游戏（真实赛道/车队/车手、F1 规则、单 HTML 离线运行）；后续迭代为像素风俯视图、随机天气、比赛事故、轮胎磨损、碰撞损坏与部件更换、F1 主题曲 BGM、粗厚引擎声、ZIP 独立运行包、方向键键盘驾驶。
+Original prompt: 制作 F1 驾驶游戏（真实赛道/车队/车手、F1 规则、单 HTML 离线运行）；后续迭代为像素风俯视图、随机天气、比赛事故、轮胎磨损、碰撞损坏与部件更换、F1 主题曲 BGM、粗厚引擎声、ZIP 独立运行包、方向键键盘驾驶、上传 GitHub 并以此为主仓库维护。
+
+## 主仓库（后续在此维护）
+- `https://github.com/tianrong666888/F1game`（分支 main，公开）
+- 本地工作副本：`f1_race_build/`（git remote origin 指向上述仓库）
+- 首次上传 68 文件，commit `654faeab1194`；通过 GitHub REST API 上传（git push 受沙箱 SSL 502 阻断）。
+- 含 token 的脚本 `push_github.py` 已加入 .gitignore，严禁入库。
 
 ## 交付物
 - `F1 2026 驾驶赛.html`（单文件离线，约 3.9 MB）
