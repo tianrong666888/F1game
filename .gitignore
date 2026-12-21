@@ -26,3 +26,4 @@ __pycache__/
 # 含 token 的推送脚本（严禁入库）
 push_github.py
 push_report.txt
+sync_one.py
