@@ -6,6 +6,9 @@ _patch_archive/
 *.png
 *.pdf
 *.svg
+# 例外：README 用的截图要入库
+!docs/screenshots/
+!docs/screenshots/*.png
 
 # 临时输出与报告
 _final_rules.txt
