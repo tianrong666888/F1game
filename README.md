@@ -2,6 +2,16 @@
 
 像素风俯视角 F1 驾驶游戏，单 HTML 文件、离线独立运行（零外部请求）。
 
+## 截图
+
+| 车库选车 | 比赛画面 |
+|---|---|
+| ![车库选车](docs/screenshots/01-garage.png) | ![比赛画面](docs/screenshots/02-race.png) |
+
+| 进站换胎 | 操作说明 |
+|---|---|
+| ![进站换胎](docs/screenshots/03-pit.png) | ![操作说明](docs/screenshots/04-help.png) |
+
 ## 直接游玩
 
 - 下载 `dist/F1 2026 驾驶赛.html`，双击用浏览器打开即可；或解压 `dist/F1 2026 驾驶赛.zip`。
