@@ -36,3 +36,10 @@ Original prompt: 制作 F1 驾驶游戏（真实赛道/车队/车手、F1 规则
 ## TODO / 遗留
 - `sim_rules.mjs` 在 2026-12-20 的一次后台重跑中卡死（6 分钟 0 输出）已 kill；规则回归此前 50/0 通过，本次键盘改动未触及规则/物理。
 - 引擎声、BGM、碰撞损坏等更早改动见 `.workbuddy/memory/2026-12-20.md`。
+
+## README 截图（2026-12-24）
+- `take_readme_shots.mjs`（Playwright，1440×900）从 `dist/F1 2026 驾驶赛.html` 截取 4 张画面到 `docs/screenshots/`：
+  01-garage（车库选车）、02-race（比赛 HUD）、03-pit（进站换胎面板）、04-help（操作说明）。
+- 已逐张目视确认；0 控制台错误。README「截图」段落用 Markdown 表格引用 4 张图。
+- `.gitignore` 增加 `!docs/screenshots/` 与 `!docs/screenshots/*.png` 例外，使截图可入库（`git check-ignore` 验证生效）。
+- 已通过 sync_one.py 上传 4 图 + README + .gitignore + take_readme_shots.mjs 到 tianrong666888/F1game。
